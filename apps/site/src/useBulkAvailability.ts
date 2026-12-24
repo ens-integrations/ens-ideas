@@ -5,9 +5,9 @@ import { DateTime } from "luxon";
 import { queryGraph } from "./lib/graph";
 
 const BulkRegistrationQuery = `
-  query BulkRegistrationQuery($names: [String!]!, $earliestExpiry: Int!) {
+  query BulkRegistrationQuery($names: [String!]!, $now: Int!) {
     registrations(
-      where: { labelName_in: $names, expiryDate_gt: $earliestExpiry }
+      where: { labelName_in: $names, domain_: { expiryDate_gt: $now } }
     ) {
       labelName
       registrationDate
@@ -17,10 +17,9 @@ const BulkRegistrationQuery = `
 `;
 
 // Registrations subgraph includes expired domains, but we can filter them out
-// with an `expiryDate` filter to account for the 90 day grace period.
-const earliestExpiry = Math.floor(
-  DateTime.now().minus({ days: 90 }).toSeconds()
-);
+// with the domain's `expiryDate`, which already includes the grace period
+// (90 days for ENSv1 registrations, 28 days for ENSv2).
+const now = Math.floor(DateTime.now().toSeconds());
 
 const chunk = <item>(items: item[], size: number): item[][] => {
   const chunks: item[][] = [];
@@ -42,7 +41,7 @@ export const useBulkAvailability = (names: string[]) => {
       chunk(names, 100).map(async (namesChunk) => {
         const data = await queryGraph(BulkRegistrationQuery, {
           names: namesChunk,
-          earliestExpiry,
+          now,
         });
         return data.registrations.map(
           (registration: { labelName: string }) => registration.labelName
