@@ -5,9 +5,9 @@ import { DateTime } from "luxon";
 import { queryGraph } from "./lib/graph";
 
 const RegistrationQuery = `
-  query RegistrationQuery($name: String!, $earliestExpiry: Int!) {
+  query RegistrationQuery($name: String!, $now: Int!) {
     registrations(
-      where: { labelName: $name, expiryDate_gt: $earliestExpiry }
+      where: { labelName: $name, domain_: { expiryDate_gt: $now } }
       first: 1
     ) {
       labelName
@@ -18,10 +18,9 @@ const RegistrationQuery = `
 `;
 
 // Registrations subgraph includes expired domains, but we can filter them out
-// with an `expiryDate` filter to account for the 90 day grace period.
-const earliestExpiry = Math.floor(
-  DateTime.now().minus({ days: 90 }).toSeconds()
-);
+// with the domain's `expiryDate`, which already includes the grace period
+// (90 days for ENSv1 registrations, 28 days for ENSv2).
+const now = Math.floor(DateTime.now().toSeconds());
 
 type Registration = {
   labelName: string;
@@ -50,7 +49,7 @@ export const useRegistration = (name: string) => {
     setFetching(true);
     setError(null);
 
-    queryGraph(RegistrationQuery, { name, earliestExpiry })
+    queryGraph(RegistrationQuery, { name, now })
       .then((result) => {
         if (cancelled) return;
         setData(result);
